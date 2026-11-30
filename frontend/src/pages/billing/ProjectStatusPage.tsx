@@ -11,6 +11,8 @@ import {
   AlertCircle,
   FileText,
   ArrowLeft,
+  LayoutGrid,
+  Table2,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { reportsAPI } from "@/api/client";
@@ -18,7 +20,7 @@ import { projectStatusAPI } from "@/api/projectStatusClient";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePersistedState } from "@/hooks";
 import { PageLoader, EmptyState } from "@/components/ui";
-import { formatMonth } from "@/utils/helpers";
+import { cn, formatMonth } from "@/utils/helpers";
 import {
   formatTaka,
   pct,
@@ -37,6 +39,7 @@ import { ExportBillsModal, type ExportFormat } from "./components/ExportBillsMod
 import { MoveBillingMonthModal } from "./components/MoveBillingMonthModal";
 import { CylinderTypesModal } from "./components/CylinderTypesModal";
 import { CylinderSupplyModal } from "./components/CylinderSupplyModal";
+import { ProjectBillsModal, type BillStatusKey } from "./components/ProjectBillsModal";
 import { buildBillingParams, buildExportParams } from "./billingParams";
 
 const num = (v: any, digits = 2) =>
@@ -45,6 +48,48 @@ const num = (v: any, digits = 2) =>
 function currentMonth() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+type ProjectRef = { id: number; name: string };
+
+/**
+ * Paid / Partial / Unpaid bill counts for a project. Each one with a count
+ * above zero is a button that opens the list of units behind it.
+ */
+function StatusCounts({
+  project,
+  onOpen,
+}: {
+  project: any;
+  onOpen: (project: ProjectRef, status: BillStatusKey) => void;
+}) {
+  const items: { status: BillStatusKey; n: number; cls: string; label: string }[] = [
+    { status: "Paid", n: project.paid_bills, cls: "badge-green", label: "paid" },
+    { status: "Partial", n: project.partial_bills, cls: "badge-yellow", label: "partial" },
+    { status: "Unpaid", n: project.unpaid_bills, cls: "badge-red", label: "unpaid" },
+  ];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((i) => (
+        <button
+          key={i.status}
+          type="button"
+          disabled={i.n === 0}
+          title={i.n > 0 ? `Show ${i.label} units` : `No ${i.label} bills`}
+          onClick={() => onOpen({ id: project.project_id, name: project.name }, i.status)}
+          className={cn(
+            i.cls,
+            "transition-all",
+            i.n > 0
+              ? "cursor-pointer hover:opacity-75 ring-1 ring-transparent hover:ring-current"
+              : "opacity-50 cursor-default",
+          )}
+        >
+          {i.n} {i.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export default function ProjectStatusPage() {
@@ -56,12 +101,17 @@ export default function ProjectStatusPage() {
     "projectstatus:filters",
     EMPTY_BILLING_FILTERS,
   );
+  const [view, setView] = usePersistedState<"cards" | "table">(
+    "projectstatus:view",
+    "cards",
+  );
 
   const [exportModal, setExportModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [moveMonthModal, setMoveMonthModal] = useState(false);
   const [typesModal, setTypesModal] = useState(false);
-  const [supplyProject, setSupplyProject] = useState<{ id: number; name: string } | null>(null);
+  const [supplyProject, setSupplyProject] = useState<ProjectRef | null>(null);
+  const [billsModal, setBillsModal] = useState<{ project: ProjectRef; status: BillStatusKey } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["project-status", filters],
@@ -83,11 +133,18 @@ export default function ProjectStatusPage() {
     }
   };
 
+  // Filters for the units pop-up: everything the page filters by, except
+  // project and status, which come from the count that was clicked.
+  const { project: _p, status: _s, ...popupFilters } = buildBillingParams(filters);
+
   const totals = data?.totals;
   const projects: any[] = data?.projects || [];
   const comparable: boolean = !!data?.comparable;
   const totalRate = totals ? pct(Number(totals.paid), Number(totals.billed)) : 0;
   const supplyMonthLabel = data?.supply_month ? formatMonth(data.supply_month) : "all months";
+
+  const openBills = (project: ProjectRef, status: BillStatusKey) =>
+    setBillsModal({ project, status });
 
   return (
     <div>
@@ -105,6 +162,25 @@ export default function ProjectStatusPage() {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row flex-wrap gap-3 w-full lg:w-auto">
+          {/* Same toggle style as Table / Spreadsheet on the Billing page */}
+          <div className="flex gap-1 bg-surface-100 rounded-xl p-1 self-start">
+            <button
+              onClick={() => setView("cards")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                view === "cards" ? "bg-white shadow-sm text-surface-900" : "text-surface-500"
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> Cards
+            </button>
+            <button
+              onClick={() => setView("table")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                view === "table" ? "bg-white shadow-sm text-surface-900" : "text-surface-500"
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" /> Table
+            </button>
+          </div>
           <button
             className="btn-secondary w-full sm:w-auto justify-center"
             onClick={() => setExportModal(true)}
@@ -186,6 +262,95 @@ export default function ProjectStatusPage() {
                 description="Projects appear here once they are created and active."
               />
             </div>
+          ) : view === "table" ? (
+            <div className="table-wrapper">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th className="text-right">Bills</th>
+                    <th className="text-right">Usage (m³)</th>
+                    <th className="text-right">Usage (kg)</th>
+                    <th className="text-right">Billed</th>
+                    <th className="text-right">Paid</th>
+                    <th className="text-right">Unpaid</th>
+                    <th className="text-right">Collected</th>
+                    <th>Bills by status</th>
+                    <th className="text-right">Cylinders</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((p) => {
+                    const rate = pct(Number(p.paid), Number(p.billed));
+                    return (
+                      <tr key={p.project_id}>
+                        <td>
+                          <div className="font-medium text-surface-800">{p.name}</div>
+                          <div className="text-xs text-surface-400">{p.units} units</div>
+                        </td>
+                        <td className="text-right">{p.bills}</td>
+                        <td className="text-right font-mono">{num(p.usage_m3)}</td>
+                        <td className="text-right font-mono">{num(p.usage_kg)}</td>
+                        <td className="text-right font-mono">{formatTaka(p.billed)}</td>
+                        <td className="text-right font-mono text-success-600">{formatTaka(p.paid)}</td>
+                        <td className="text-right font-mono text-danger-600">{formatTaka(p.due)}</td>
+                        <td className="text-right">
+                          <span
+                            className={
+                              p.bills === 0
+                                ? "badge-gray"
+                                : rateTone(rate) === "success"
+                                  ? "badge-green"
+                                  : rateTone(rate) === "warning"
+                                    ? "badge-yellow"
+                                    : "badge-red"
+                            }
+                          >
+                            {p.bills === 0 ? "—" : `${rate.toFixed(0)}%`}
+                          </span>
+                        </td>
+                        <td>
+                          <StatusCounts project={p} onOpen={openBills} />
+                        </td>
+                        <td className="text-right">
+                          <div className="font-mono">{num(p.cylinders.count, 0)}</div>
+                          <div className="text-xs text-surface-400">{num(p.cylinders.weight_kg)} kg</div>
+                        </td>
+                        <td className="text-right">
+                          <button
+                            className="btn-secondary btn-sm"
+                            onClick={() => setSupplyProject({ id: p.project_id, name: p.name })}
+                          >
+                            <Package className="w-3.5 h-3.5" /> Cylinders
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-surface-50 font-semibold text-surface-800">
+                    <td className="px-5 py-4 border-t border-surface-100">Total</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right">{totals.bills}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right font-mono">{num(totals.usage_m3)}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right font-mono">{num(totals.usage_kg)}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right font-mono">{formatTaka(totals.billed)}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right font-mono text-success-600">{formatTaka(totals.paid)}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right font-mono text-danger-600">{formatTaka(totals.due)}</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right">{totalRate.toFixed(0)}%</td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-xs font-normal text-surface-500">
+                      {totals.paid_bills} paid · {totals.partial_bills} partial · {totals.unpaid_bills} unpaid
+                    </td>
+                    <td className="px-5 py-4 border-t border-surface-100 text-right">
+                      <div className="font-mono">{num(totals.cylinder_count, 0)}</div>
+                      <div className="text-xs font-normal text-surface-400">{num(totals.cylinder_kg)} kg</div>
+                    </td>
+                    <td className="border-t border-surface-100" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
               {projects.map((p) => {
@@ -246,10 +411,11 @@ export default function ProjectStatusPage() {
                         <div className="text-sm font-bold text-danger-600">{formatTaka(p.due)}</div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2 mb-5">
-                      <span className="badge-green">{p.paid_bills} paid</span>
-                      <span className="badge-yellow">{p.partial_bills} partial</span>
-                      <span className="badge-red">{p.unpaid_bills} unpaid</span>
+                    <div className="mb-5">
+                      <StatusCounts project={p} onOpen={openBills} />
+                      <div className="text-[11px] text-surface-400 mt-1.5">
+                        Click a count to see the units.
+                      </div>
                     </div>
 
                     <div className="border-t border-surface-100 pt-4">
@@ -315,6 +481,13 @@ export default function ProjectStatusPage() {
         project={supplyProject}
         defaultMonth={filters.month || currentMonth()}
         canEdit={!!can.createBill}
+      />
+      <ProjectBillsModal
+        open={!!billsModal}
+        onClose={() => setBillsModal(null)}
+        project={billsModal?.project ?? null}
+        status={billsModal?.status ?? null}
+        params={popupFilters}
       />
     </div>
   );

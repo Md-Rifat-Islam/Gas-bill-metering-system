@@ -44,21 +44,27 @@ def _sum(field, **kwargs):
 
 # ── Project status summary ───────────────────────────────────────────────────
 
+def _filtered_bills(params):
+    """Bills selected by the same filters the Billing page sends."""
+    qs = BillFilter(params, queryset=Bill.objects.all()).qs
+    search = (params.get('search') or '').strip()
+    if search:
+        qs = qs.filter(
+            Q(bill_number__icontains=search)
+            | Q(unit__unit_no__icontains=search)
+            | Q(unit__allottee__name__icontains=search)
+            | Q(unit__mobile_number__icontains=search)
+        )
+    return qs
+
+
 class ProjectStatusView(APIView):
     permission_classes = [IsAuthenticated, BillPermission]
 
     def get(self, request):
         params = request.query_params
 
-        qs = BillFilter(params, queryset=Bill.objects.all()).qs
-        search = (params.get('search') or '').strip()
-        if search:
-            qs = qs.filter(
-                Q(bill_number__icontains=search)
-                | Q(unit__unit_no__icontains=search)
-                | Q(unit__allottee__name__icontains=search)
-                | Q(unit__mobile_number__icontains=search)
-            )
+        qs = _filtered_bills(params)
 
         rows = {
             r['project_id']: r
@@ -156,6 +162,68 @@ class ProjectStatusView(APIView):
             'comparable': comparable,
             'totals': totals,
             'projects': out,
+        })
+
+
+class ProjectStatusBillsView(APIView):
+    """
+    GET /api/v1/billing/project-status/bills/?project=<id>&status=Paid|Partial|Unpaid
+        (+ the same filters as the summary: building, billing_month,
+           min_amount, max_amount, search)
+
+    The bills behind one project's Paid / Partial / Unpaid count, with the
+    unit, meter, allottee and mobile number, so staff can see exactly which
+    units a number is made of.
+    """
+    permission_classes = [IsAuthenticated, BillPermission]
+    LIMIT = 2000
+
+    def get(self, request):
+        params = request.query_params
+        project_id = params.get('project')
+        bill_status = params.get('status')
+
+        if not project_id or not str(project_id).isdigit():
+            return Response({'detail': 'project is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if bill_status not in (Bill.STATUS_PAID, Bill.STATUS_PARTIAL, Bill.STATUS_UNPAID):
+            return Response(
+                {'detail': 'status must be Paid, Partial or Unpaid.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        qs = _filtered_bills(params).filter(project_id=int(project_id), status=bill_status)
+        total = qs.count()
+        rows = (
+            qs.values(
+                'id', 'bill_number', 'billing_month', 'status',
+                'total_amount', 'paid_amount', 'due_amount',
+                'unit_id', 'unit__unit_no', 'unit__mobile_number',
+                'unit__meter__meter_no', 'unit__allottee__name',
+                'building__name',
+            )
+            .order_by('building__name', 'unit__unit_no', '-billing_month')[: self.LIMIT]
+        )
+        return Response({
+            'count': total,
+            'truncated': total > self.LIMIT,
+            'results': [
+                {
+                    'bill_id': r['id'],
+                    'bill_number': r['bill_number'],
+                    'billing_month': r['billing_month'].isoformat(),
+                    'status': r['status'],
+                    'total_amount': r['total_amount'],
+                    'paid_amount': r['paid_amount'],
+                    'due_amount': r['due_amount'],
+                    'unit_id': r['unit_id'],
+                    'unit_no': r['unit__unit_no'],
+                    'meter_no': r['unit__meter__meter_no'] or '',
+                    'allottee_name': r['unit__allottee__name'] or '',
+                    'mobile': r['unit__mobile_number'] or '',
+                    'building_name': r['building__name'],
+                }
+                for r in rows
+            ],
         })
 
 

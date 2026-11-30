@@ -6,6 +6,11 @@ export const projectStatusAPI = {
   status: (params?: Record<string, any>) =>
     api.get('/billing/project-status/', { params }),
 
+  // The bills (unit, meter, allottee, mobile) behind one project's
+  // Paid / Partial / Unpaid count. Same filters as `status` above.
+  statusBills: (params: Record<string, any>) =>
+    api.get('/billing/project-status/bills/', { params }),
+
   cylinderTypes: () => api.get('/billing/cylinder-types/'),
   createCylinderType: (data: { name?: string; weight_kg: string | number }) =>
     api.post('/billing/cylinder-types/', data),
