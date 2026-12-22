@@ -1,4 +1,4 @@
-Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
+Project Root: /home/rifat/Projects/DECO/Gas-bill-metering-system
 
 ├── .gitignore
 ├── README.md
@@ -56,6 +56,7 @@ Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
 │   │   │   ├── __init__.py
 │   │   │   ├── admin.py
 │   │   │   ├── apps.py
+│   │   │   ├── cylinder_models.py
 │   │   │   ├── filters.py
 │   │   │   ├── migrations
 │   │   │   │   ├── 0001_initial.py
@@ -63,8 +64,11 @@ Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
 │   │   │   │   ├── 0003_widen_reading_precision.py
 │   │   │   │   ├── 0004_widen_usage_kg_precision.py
 │   │   │   │   ├── 0005_bill_percentage_charge.py
+│   │   │   │   ├── 0006_cylindertype_cylindersupply.py
 │   │   │   │   └── __init__.py
 │   │   │   ├── models.py
+│   │   │   ├── month_correction.py
+│   │   │   ├── project_status.py
 │   │   │   ├── serializers.py
 │   │   │   ├── urls.py
 │   │   │   └── views.py
@@ -166,6 +170,7 @@ Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
 │   │   │   │   ├── __init__.py
 │   │   │   │   ├── building_export.py
 │   │   │   │   └── excel_exports.py
+│   │   │   ├── insights.py
 │   │   │   ├── migrations
 │   │   │   │   └── __init__.py
 │   │   │   ├── models.py
@@ -245,11 +250,15 @@ Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
 │   │   ├── App.tsx
 │   │   ├── api
 │   │   │   ├── client.ts
+│   │   │   ├── insightsClient.ts
 │   │   │   ├── messagingClient.ts
-│   │   │   └── portalClient.ts
+│   │   │   ├── portalClient.ts
+│   │   │   └── projectStatusClient.ts
 │   │   ├── components
 │   │   │   ├── billing
 │   │   │   │   └── BillShared.tsx
+│   │   │   ├── dashboard
+│   │   │   │   └── widgets.tsx
 │   │   │   ├── forms
 │   │   │   │   └── index.tsx
 │   │   │   ├── layout
@@ -281,12 +290,18 @@ Project Root: D:\Rifat\DECO\Projects\Gas-bill-metering-system
 │   │   │   ├── billing
 │   │   │   │   ├── BillDetailPage.tsx
 │   │   │   │   ├── BillingPage.tsx
+│   │   │   │   ├── ProjectStatusPage.tsx
+│   │   │   │   ├── billingParams.ts
 │   │   │   │   └── components
 │   │   │   │       ├── BillingFilters.tsx
 │   │   │   │       ├── BillsTable.tsx
 │   │   │   │       ├── BulkCreateBillModal.tsx
 │   │   │   │       ├── CreateBillModal.tsx
+│   │   │   │       ├── CylinderSupplyModal.tsx
+│   │   │   │       ├── CylinderTypesModal.tsx
 │   │   │   │       ├── ExportBillsModal.tsx
+│   │   │   │       ├── MoveBillingMonthModal.tsx
+│   │   │   │       ├── ProjectBillsModal.tsx
 │   │   │   │       └── SpreadsheetBillingTable.tsx
 │   │   │   ├── buildings
 │   │   │   │   └── BuildingsPage.tsx

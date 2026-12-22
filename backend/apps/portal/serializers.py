@@ -49,11 +49,11 @@ class PortalBillSerializer(serializers.ModelSerializer):
             'id', 'bill_number', 'unit_no', 'floor_no', 'building_name', 'project_name',
             'allottee_name',
             'billing_month', 'billing_month_display',
-            # total_usage_kg + conversion_factor were missing here, which is
-            # why the portal always fell back to "/m³" for the unit price on
-            # bills charged per kg (the staff serializer returns both).
+            # conversion_factor is deliberately NOT exposed to residents.
+            # total_usage_kg stays: it is only set on kg-billed bills, so the
+            # portal uses it to show "/kg" instead of "/m³".
             'previous_reading', 'current_reading', 'total_usage_m3',
-            'total_usage_kg', 'conversion_factor',
+            'total_usage_kg',
             'unit_price', 'base_amount', 'service_charge',
             'percentage_rate', 'percentage_amount',
             'extra_charge', 'discount', 'late_fee', 'is_adjusted', 'adjustment_reason',

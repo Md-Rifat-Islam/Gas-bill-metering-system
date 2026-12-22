@@ -50,13 +50,17 @@ export const BILL_LABELS = {
   payWithBkash: 'Pay with bKash',
 } as const
 
-/** True when the bill is charged per kg (conversion ratio present). */
-export function isKgBilled(bill: Pick<Bill, 'conversion_factor' | 'total_usage_kg'>): boolean {
-  return Boolean(bill.conversion_factor && bill.total_usage_kg)
+/**
+ * True when the bill is charged per kg. Checks total_usage_kg only: the
+ * server sets it only on kg-billed bills, and the portal API no longer sends
+ * conversion_factor, so testing the ratio would show residents "/m³".
+ */
+export function isKgBilled(bill: Pick<Bill, 'total_usage_kg'>): boolean {
+  return Boolean(bill.total_usage_kg)
 }
 
 /** 'kg' or 'm³' — the unit the unit price is quoted in. */
-export function billedUnit(bill: Pick<Bill, 'conversion_factor' | 'total_usage_kg'>): 'kg' | 'm³' {
+export function billedUnit(bill: Pick<Bill, 'total_usage_kg'>): 'kg' | 'm³' {
   return isKgBilled(bill) ? 'kg' : 'm³'
 }
 

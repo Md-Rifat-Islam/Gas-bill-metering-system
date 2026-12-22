@@ -7,7 +7,8 @@ Notes
   glyph for the taka sign, which is why it used to render as a black box.
 * DTEL logo is left-aligned, DECO logo right-aligned, on the same row.
 * Wording mirrors the on-screen bill pages (see frontend utils/billLabels.ts):
-  "bKash  (Service Charge- updated)", kg vs m³ unit price, Conversion Ratio / Final Usage.
+  "bKash  (Service Charge- updated)", kg vs m³ unit price, Final Usage.
+* The conversion ratio is deliberately not printed: residents must not see it.
 """
 import os
 from decimal import Decimal
@@ -208,7 +209,6 @@ def generate_invoice_pdf(bill, fileobj):
     amount('Current Reading', f"{bill.current_reading} m³")
     amount('Consumed', f"{bill.total_usage_m3} m³")
     if kg:
-        amount('Conversion Ratio', f"{bill.conversion_factor} kg / m³")
         amount('Final Usage (Billed)', f"{bill.total_usage_kg} kg", bold=True)
     y -= 3 * mm
 

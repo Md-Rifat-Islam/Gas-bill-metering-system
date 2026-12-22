@@ -43,6 +43,10 @@ export function UnitDetailsCard({ bill, showMobile = false }: { bill: Bill; show
 // ── Meter readings ────────────────────────────────────────────────────────────
 
 export function MeterReadingsCard({ bill }: { bill: Bill }) {
+  // Only the staff API sends conversion_factor, so the ratio box never
+  // renders in the Resident Portal.
+  const showRatio = Boolean(bill.conversion_factor)
+
   return (
     <div className="card">
       <SectionTitle>{L.meterReadings}</SectionTitle>
@@ -65,12 +69,14 @@ export function MeterReadingsCard({ bill }: { bill: Bill }) {
       </div>
 
       {isKgBilled(bill) && (
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-center">
-          <div className="bg-surface-50 rounded-xl p-4">
-            <div className="text-xs text-surface-400 mb-1">{L.conversionRatio}</div>
-            <div className="text-lg font-bold font-mono text-surface-700">{bill.conversion_factor}</div>
-            <div className="text-xs text-surface-400">kg / m³</div>
-          </div>
+        <div className={`mt-4 grid grid-cols-1 gap-4 text-center ${showRatio ? 'sm:grid-cols-2' : ''}`}>
+          {showRatio && (
+            <div className="bg-surface-50 rounded-xl p-4">
+              <div className="text-xs text-surface-400 mb-1">{L.conversionRatio}</div>
+              <div className="text-lg font-bold font-mono text-surface-700">{bill.conversion_factor}</div>
+              <div className="text-xs text-surface-400">kg / m³</div>
+            </div>
+          )}
           <div className="bg-brand-50 rounded-xl p-4">
             <div className="text-xs text-brand-400 mb-1">{L.finalUsage}</div>
             <div className="text-lg font-bold font-mono text-brand-700">{bill.total_usage_kg}</div>
