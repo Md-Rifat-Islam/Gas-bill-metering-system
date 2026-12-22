@@ -30,13 +30,13 @@ class BillSerializer(serializers.ModelSerializer):
             'allottee_name', 'allottee_mobile',
             'previous_reading', 'current_reading', 'total_usage_m3', 'total_usage_kg', 'conversion_factor',
             'unit_price', 'base_amount', 'service_charge',
-            'percentage_rate', 'percentage_amount',
+            'percentage_rate', 'percentage_amount', 'bkash_fee_rate', 'bkash_fee_amount',
             'extra_charge', 'discount', 'late_fee', 'is_adjusted', 'adjustment_reason',
             'total_amount', 'paid_amount', 'due_amount', 'status',
             'created_by_name', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'bill_number', 'base_amount', 'percentage_amount', 'total_amount', 'due_amount', 'status',
+            'bill_number', 'base_amount', 'percentage_amount', 'bkash_fee_amount', 'total_amount', 'due_amount', 'status',
             'total_usage_m3', 'total_usage_kg', 'paid_amount', 'created_at', 'updated_at',
         ]
 
@@ -60,13 +60,18 @@ class BillSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, data):
-        prev = data.get('previous_reading', 0)
-        curr = data.get('current_reading', 0)
+        # A PATCH sends only changed fields: compare against the saved reading,
+        # not 0, or editing just "Previous" is wrongly rejected.
+        prev = data.get('previous_reading', getattr(self.instance, 'previous_reading', 0))
+        curr = data.get('current_reading', getattr(self.instance, 'current_reading', 0))
         if curr < prev:
             raise serializers.ValidationError({'current_reading': 'Current reading must be ≥ previous reading.'})
         rate = data.get('percentage_rate')
         if rate is not None and not (0 <= rate <= 100):
             raise serializers.ValidationError({'percentage_rate': 'Percentage must be between 0 and 100.'})
+        fee = data.get('bkash_fee_rate')
+        if fee is not None and not (0 <= fee <= 100):
+            raise serializers.ValidationError({'bkash_fee_rate': 'bKash fee must be between 0 and 100.'})
         return data
 
     def create(self, validated_data):

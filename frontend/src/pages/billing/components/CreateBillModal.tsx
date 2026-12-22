@@ -26,6 +26,7 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
       unit_price: 0,
       service_charge: 0,
       percentage_rate: 0,
+      bkash_fee_rate: 0,
       conversion_factor: "" as number | "",
       extra_charge: 0,
       discount: 0,
@@ -42,6 +43,7 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
   const unitPrice = watch("unit_price") || 0;
   const serviceCharge = watch("service_charge") || 0;
   const percentageRate = watch("percentage_rate") || 0;
+  const bkashFeeRate = watch("bkash_fee_rate") || 0;
   const extraCharge = watch("extra_charge") || 0;
   const discount = watch("discount") || 0;
   const lateFee = watch("late_fee") || 0;
@@ -55,11 +57,13 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
   );
   const baseAmount = billableUsage * Number(unitPrice);
   const percentageAmount = computePercentageAmount(billableUsage, unitPrice, percentageRate);
+  const bkashFeeAmount = computePercentageAmount(billableUsage, unitPrice, bkashFeeRate);
   const total = computeBillTotal({
     billableUsage,
     unitPrice,
     serviceCharge,
     percentageRate,
+    bkashFeeRate,
     extraCharge,
     discount,
     lateFee,
@@ -117,6 +121,12 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
     // belong on this bill directly, not cross-mapped.
     setValue("previous_reading", Number(latestReading.previous_reading ?? 0));
     setValue("current_reading", Number(latestReading.current_reading ?? 0));
+    // Price comes from the server (unit, building, then project package).
+    setValue("unit_price", Number(latestReading.unit_price ?? 0));
+    setValue(
+      "conversion_factor",
+      latestReading.conversion_factor ? Number(latestReading.conversion_factor) : "",
+    );
   }, [latestReading, setValue]);
 
   const selectedProject = projects?.find(
@@ -133,10 +143,9 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
 
     const proj = projects?.find((p: any) => String(p.id) === id);
     const pkg = proj?.default_package;
-    setValue(
-      "service_charge",
-      proj?.service_charge ? Number(proj.service_charge) : 0,
-    );
+    const isPercent = proj?.service_charge_type === "percent";
+    setValue("service_charge", isPercent ? 0 : Number(proj?.service_charge ?? 0));
+    setValue("percentage_rate", isPercent ? Number(proj?.service_charge_percentage ?? 0) : 0);
     if (pkg) {
       setValue("unit_price", Number(pkg.per_unit_cost));
       setValue(
@@ -175,6 +184,7 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
       unit_price: data.unit_price,
       service_charge: data.service_charge,
       percentage_rate: Number(data.percentage_rate) || 0,
+      bkash_fee_rate: Number(data.bkash_fee_rate) || 0,
       extra_charge: data.extra_charge,
       discount: data.discount,
       late_fee: data.late_fee,
@@ -262,7 +272,13 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
               </div>
             )}
 
-            {selectedProject?.default_package && (
+            {latestReading?.package_name && (
+              <p className="text-xs text-surface-500">
+                Price taken from package: <strong>{latestReading.package_name}</strong>
+              </p>
+            )}
+
+            {!unitId && selectedProject?.default_package && (
               <div className="flex items-start gap-2 bg-surface-50 border border-surface-100 rounded-xl p-3 text-xs text-surface-500">
                 <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-500" />
                 <span>
@@ -439,6 +455,12 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
               </div>
             </div>
 
+            <div className="sm:max-w-[220px]">
+              <label className="label">bKash Fee (%)</label>
+              <input {...register("bkash_fee_rate", { min: 0, max: 100 })}
+                type="number" step="0.01" min="0" max="100" className="input" />
+            </div>
+
             {/* Adjustment section */}
             <div className="border border-surface-100 rounded-xl p-4 space-y-3">
               <div className="flex items-center gap-2">
@@ -539,6 +561,12 @@ export function CreateBillModal({ open, onClose }: CreateBillModalProps) {
                   <div className="flex justify-between text-surface-500">
                     <span>Service Charge ({Number(percentageRate)}%)</span>
                     <span>+ {formatCurrency(percentageAmount)}</span>
+                  </div>
+                )}
+                {bkashFeeAmount > 0 && (
+                  <div className="flex justify-between text-surface-500">
+                    <span>bKash Fee ({Number(bkashFeeRate)}%)</span>
+                    <span>+ {formatCurrency(bkashFeeAmount)}</span>
                   </div>
                 )}
                 {Number(extraCharge) > 0 && (

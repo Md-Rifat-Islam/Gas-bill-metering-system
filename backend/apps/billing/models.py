@@ -45,6 +45,11 @@ class Bill(models.Model):
     percentage_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     percentage_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
+    # bKash fee: separate from the % service charge above so neither can
+    # overwrite the other. Also a percent of base_amount (never compounded).
+    bkash_fee_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    bkash_fee_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
     # Adjustments
     extra_charge = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -108,8 +113,12 @@ class Bill(models.Model):
             self.base_amount * Decimal(str(self.percentage_rate or 0)) / 100, 2
         )
 
+        self.bkash_fee_amount = round(
+            self.base_amount * Decimal(str(self.bkash_fee_rate or 0)) / 100, 2
+        )
+
         self.total_amount = round(
-            self.base_amount + self.service_charge + self.percentage_amount
+            self.base_amount + self.service_charge + self.percentage_amount + self.bkash_fee_amount
             + self.extra_charge + self.late_fee - self.discount, 2
         )
         self.due_amount = round(self.total_amount - self.paid_amount, 2)
@@ -139,6 +148,8 @@ class Bill(models.Model):
             raise ValidationError('Discount cannot exceed base amount')
         if not (0 <= (self.percentage_rate or 0) <= 100):
             raise ValidationError('Percentage charge must be between 0 and 100.')
+        if not (0 <= (self.bkash_fee_rate or 0) <= 100):
+            raise ValidationError('bKash fee must be between 0 and 100.')
         if self.is_adjusted and not self.adjustment_reason:
             raise ValidationError('Adjustment reason is required when adjustments are applied')
 

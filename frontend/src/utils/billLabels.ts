@@ -37,6 +37,7 @@ export const BILL_LABELS = {
   paid: 'Paid',
   due: 'Due',
   percentageCharge: (rate: number) => `Service Charge (${rate}%)`,
+  bkashFee: (rate: number) => `bKash Fee (${rate}%)`,
 
   // Top-of-page amount card (portal)
   totalAmount: 'Total Amount',
@@ -95,6 +96,14 @@ export function buildChargeRows(bill: Bill): ChargeRowData[] {
       key: 'percentage',
       label: BILL_LABELS.percentageCharge(Number(bill.percentage_rate)),
       value: `+ ${formatCurrency(bill.percentage_amount)}`,
+      tone: 'normal',
+    })
+  }
+  if (Number(bill.bkash_fee_amount) > 0) {
+    rows.push({
+      key: 'bkash_fee',
+      label: BILL_LABELS.bkashFee(Number(bill.bkash_fee_rate)),
+      value: `+ ${formatCurrency(bill.bkash_fee_amount)}`,
       tone: 'normal',
     })
   }

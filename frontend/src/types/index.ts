@@ -39,6 +39,8 @@ export interface Project {
   address: string
   default_package?: Package
   service_charge: string
+  service_charge_type: 'fixed' | 'percent'
+  service_charge_percentage: string
   is_active: boolean
   building_count?: number
   created_at: string
@@ -162,6 +164,8 @@ export interface Bill {
   service_charge: string
   percentage_rate: string
   percentage_amount: string
+  bkash_fee_rate: string
+  bkash_fee_amount: string
   extra_charge: string
   discount: string
   late_fee: string

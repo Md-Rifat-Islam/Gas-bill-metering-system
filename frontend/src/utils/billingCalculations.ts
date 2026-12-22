@@ -41,6 +41,7 @@ export function computeBillTotal({
   unitPrice,
   serviceCharge = 0,
   percentageRate = 0,
+  bkashFeeRate = 0,
   extraCharge = 0,
   discount = 0,
   lateFee = 0,
@@ -49,6 +50,7 @@ export function computeBillTotal({
   unitPrice: number;
   serviceCharge?: number;
   percentageRate?: number | string;
+  bkashFeeRate?: number | string;
   extraCharge?: number;
   discount?: number;
   lateFee?: number;
@@ -59,6 +61,7 @@ export function computeBillTotal({
     base +
     Number(serviceCharge || 0) +
     percentageAmount +
+    computePercentageAmount(billableUsage, unitPrice, bkashFeeRate) +
     Number(extraCharge || 0) +
     Number(lateFee || 0) -
     Number(discount || 0)

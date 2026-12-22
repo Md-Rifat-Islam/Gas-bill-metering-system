@@ -1,3 +1,4 @@
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -36,6 +37,15 @@ class Project(models.Model):
         Package, on_delete=models.SET_NULL, null=True, blank=True, related_name='projects'
     )
     service_charge = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # 'fixed' uses service_charge above; 'percent' uses the field below.
+    service_charge_type = models.CharField(
+        max_length=10, default='fixed',
+        choices=[('fixed', 'Fixed amount'), ('percent', 'Percentage of base amount')],
+    )
+    service_charge_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
 
     # The one unit whose resident may view this project's bill status in the
     # Resident Portal (read-only: paid / partial / unpaid for every unit in

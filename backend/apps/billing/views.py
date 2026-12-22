@@ -12,6 +12,7 @@ from django.utils import timezone
 from .models import Bill
 from .filters import BillFilter
 from .serializers import BillSerializer
+from .pricing import resolve_pricing, service_terms
 from apps.audit.utils import log_action
 from apps.units.models import Unit
 from apps.meters.models import MeterReading
@@ -251,12 +252,12 @@ class BulkCreateBillsView(APIView):
         # (a percent of each bill's own base amount). Default 0 = no change.
         from decimal import Decimal, InvalidOperation
         try:
-            percentage_rate = Decimal(str(request.data.get('percentage_rate') or 0))
+            bkash_fee_rate = Decimal(str(request.data.get('bkash_fee_rate') or 0))
         except InvalidOperation:
-            return Response({'detail': 'Invalid percentage_rate.'}, status=status.HTTP_400_BAD_REQUEST)
-        if not (Decimal('0') <= percentage_rate <= Decimal('100')):
+            return Response({'detail': 'Invalid bkash_fee_rate.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not (Decimal('0') <= bkash_fee_rate <= Decimal('100')):
             return Response(
-                {'detail': 'percentage_rate must be between 0 and 100.'},
+                {'detail': 'bkash_fee_rate must be between 0 and 100.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -264,7 +265,6 @@ class BulkCreateBillsView(APIView):
             Building.objects.select_related('project', 'default_package'), id=building_id
         )
         project = building.project
-        default_package = building.default_package or (project.default_package if project else None)
 
         units = (
             Unit.objects.filter(building=building, status='Active')
@@ -308,13 +308,7 @@ class BulkCreateBillsView(APIView):
                 })
                 continue
 
-            package = unit.package or default_package
-            unit_price = package.per_unit_cost if package else 0
-            conversion_factor = (
-                package.conversion_factor if (package and package.unit_type == 'kg' and package.conversion_factor)
-                else None
-            )
-            service_charge = project.service_charge if project else 0
+            pricing = resolve_pricing(unit)
 
             bill = Bill(
                 bill_number=Bill.generate_bill_number(),
@@ -322,10 +316,10 @@ class BulkCreateBillsView(APIView):
                 billing_month=month_start,
                 previous_reading=reading.previous_reading,
                 current_reading=reading.current_reading,
-                unit_price=unit_price,
-                service_charge=service_charge,
-                conversion_factor=conversion_factor,
-                percentage_rate=percentage_rate,
+                unit_price=pricing['unit_price'],
+                conversion_factor=pricing['conversion_factor'],
+                **service_terms(project),
+                bkash_fee_rate=bkash_fee_rate,
                 created_by=request.user,
             )
             bill.calculate()
@@ -355,9 +349,13 @@ class LatestUnitReadingView(APIView):
 
     def get(self, request, unit_id):
         unit = get_object_or_404(
-            Unit.objects.select_related('meter'),
+            Unit.objects.select_related(
+                'meter', 'package', 'building__default_package', 'building__project__default_package',
+            ),
             pk=unit_id
         )
+        # Sent with every response so Create Bill uses the same price as Bulk.
+        pricing = resolve_pricing(unit)
 
         meter = getattr(unit, 'meter', None)
 
@@ -366,6 +364,7 @@ class LatestUnitReadingView(APIView):
                 'previous_reading': 0,
                 'current_reading': 0,
                 'meter_no': None,
+                **pricing,
             })
 
         reading = (
@@ -382,12 +381,14 @@ class LatestUnitReadingView(APIView):
             # meter.initial_reading, the dial value staff recorded at
             # assignment time (see Meter model / MeterAssignModal).
             return Response({
+                **pricing,
                 'previous_reading': meter.initial_reading,
                 'current_reading': 0,
                 'meter_no': meter.meter_no,
             })
 
         return Response({
+            **pricing,
             'previous_reading': reading.previous_reading,
             'current_reading': reading.current_reading,
             'meter_no': meter.meter_no,

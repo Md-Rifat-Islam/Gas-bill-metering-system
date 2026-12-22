@@ -16,7 +16,7 @@ interface PackageForm {
   conversion_factor: number | ''
   description: string
 }
-interface ProjectForm { name: string; address: string; default_package_id: number | ''; service_charge: number }
+interface ProjectForm { name: string; address: string; default_package_id: number | ''; service_charge: number; service_charge_type: 'fixed' | 'percent'; service_charge_percentage: number }
 
 function PackageModal({ open, onClose, editItem, readOnly }: any) {
   const qc = useQueryClient()
@@ -162,9 +162,10 @@ function PackageModal({ open, onClose, editItem, readOnly }: any) {
 
 function ProjectModal({ open, onClose, editItem, packages, readOnly }: any) {
   const qc = useQueryClient()
-  const { register, handleSubmit, reset } = useForm<ProjectForm>({
-    defaultValues: { name: '', address: '', default_package_id: '', service_charge: 0 },
+  const { register, handleSubmit, reset, watch } = useForm<ProjectForm>({
+    defaultValues: { name: '', address: '', default_package_id: '', service_charge: 0, service_charge_type: 'fixed', service_charge_percentage: 0 },
   })
+  const chargeType = watch('service_charge_type')
 
   // Fix: re-populate the form whenever the modal opens / target item changes.
   useEffect(() => {
@@ -175,8 +176,10 @@ function ProjectModal({ open, onClose, editItem, packages, readOnly }: any) {
             address: editItem.address ?? '',
             default_package_id: editItem.default_package?.id ?? '',
             service_charge: editItem.service_charge ?? 0,
+            service_charge_type: editItem.service_charge_type ?? 'fixed',
+            service_charge_percentage: editItem.service_charge_percentage ?? 0,
           }
-        : { name: '', address: '', default_package_id: '', service_charge: 0 }
+        : { name: '', address: '', default_package_id: '', service_charge: 0, service_charge_type: 'fixed', service_charge_percentage: 0 }
       )
     }
   }, [open, editItem, reset])
@@ -243,17 +246,20 @@ function ProjectModal({ open, onClose, editItem, packages, readOnly }: any) {
             </p>
           </div>
           <div>
-            <label className="label" htmlFor="proj-service-charge">Service Charge (৳)</label>
-            <input
-              id="proj-service-charge"
-              {...register('service_charge', { min: 0 })}
-              type="number"
-              step="0.01"
-              disabled={readOnly}
-              className="input"
-              aria-label="Service charge"
-              title="Service charge"
-            />
+            <label className="label" htmlFor="proj-charge-type">Service Charge</label>
+            <select id="proj-charge-type" {...register('service_charge_type')} disabled={readOnly} className="input mb-2">
+              <option value="fixed">Fixed amount (৳)</option>
+              <option value="percent">% of base amount</option>
+            </select>
+            {chargeType === 'percent' ? (
+              <input key="pct" {...register('service_charge_percentage', { min: 0, max: 100 })}
+                type="number" step="0.01" min="0" max="100" disabled={readOnly}
+                className="input" aria-label="Service charge percentage" />
+            ) : (
+              <input key="fixed" {...register('service_charge', { min: 0 })}
+                type="number" step="0.01" min="0" disabled={readOnly}
+                className="input" aria-label="Service charge amount" />
+            )}
           </div>
         </div>
         {!readOnly && (
@@ -455,7 +461,7 @@ export default function ProjectsPage() {
                         ? <span className="badge-blue">{p.default_package.name}</span>
                         : <span className="text-surface-400 text-xs">—</span>}
                     </td>
-                    <td className="font-mono text-sm">{formatCurrency(p.service_charge)}</td>
+                    <td className="font-mono text-sm">{p.service_charge_type === 'percent' ? `${Number(p.service_charge_percentage)}%` : formatCurrency(p.service_charge)}</td>
                     <td className="text-center font-semibold">{p.building_count || 0}</td>
                     <td>
                       <span className={p.is_active ? 'badge-green' : 'badge-gray'}>

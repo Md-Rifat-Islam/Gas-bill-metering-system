@@ -39,7 +39,7 @@ export function BulkCreateBillModal({ open, onClose }: BulkCreateBillModalProps)
       billingAPI.bulkCreate({
         building_id: buildingId,
         billing_month: month,
-        percentage_rate: Number(percentage || 0),
+        bkash_fee_rate: Number(percentage || 0),
       }),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["bills"] });
@@ -137,7 +137,7 @@ export function BulkCreateBillModal({ open, onClose }: BulkCreateBillModalProps)
 
         <div className="max-w-xs">
           <label htmlFor="bulk-create-percentage" className="label">
-            Service Charge (%){" "}
+            bKash Fee (%){" "}
             <span className="text-surface-400 font-normal text-xs">(optional)</span>
           </label>
           <input
@@ -156,7 +156,8 @@ export function BulkCreateBillModal({ open, onClose }: BulkCreateBillModalProps)
           />
           <p className="text-[11px] text-surface-400 mt-1">
             Added to every bill created in this run, calculated on each bill's
-            own base amount (usage × unit price). Leave empty for none.
+            own base amount (usage × unit price). Leave empty for none. The
+            service charge comes from the project settings.
           </p>
         </div>
 

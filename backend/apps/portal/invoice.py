@@ -220,6 +220,9 @@ def generate_invoice_pdf(bill, fileobj):
     if bill.percentage_amount and Decimal(str(bill.percentage_amount)) > 0:
         rate = f"{float(bill.percentage_rate):g}"
         amount(f"Service Charge ({rate}%)", f"+ {money(bill.percentage_amount)}")
+    if bill.bkash_fee_amount and Decimal(str(bill.bkash_fee_amount)) > 0:
+        fee = f"{float(bill.bkash_fee_rate):g}"
+        amount(f"bKash Fee ({fee}%)", f"+ {money(bill.bkash_fee_amount)}")
     if bill.extra_charge and Decimal(str(bill.extra_charge)) > 0:
         amount('Extra Charge', f"+ {money(bill.extra_charge)}")
     if bill.late_fee and Decimal(str(bill.late_fee)) > 0:

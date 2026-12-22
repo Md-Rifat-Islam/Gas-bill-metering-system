@@ -55,7 +55,7 @@ class PortalBillSerializer(serializers.ModelSerializer):
             'previous_reading', 'current_reading', 'total_usage_m3',
             'total_usage_kg',
             'unit_price', 'base_amount', 'service_charge',
-            'percentage_rate', 'percentage_amount',
+            'percentage_rate', 'percentage_amount', 'bkash_fee_rate', 'bkash_fee_amount',
             'extra_charge', 'discount', 'late_fee', 'is_adjusted', 'adjustment_reason',
             'total_amount', 'paid_amount', 'due_amount', 'status',
             'created_at',
