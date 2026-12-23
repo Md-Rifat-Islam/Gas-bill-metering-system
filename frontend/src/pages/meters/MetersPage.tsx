@@ -5,7 +5,7 @@ import {
   Gauge, BookOpen, Eye, X, Pencil, Trash2,
   Calendar, CalendarDays, Filter, LayoutGrid, Search,
 } from 'lucide-react'
-import { metersAPI, projectsAPI, buildingsAPI } from '@/api/client'
+import api, { metersAPI, projectsAPI, buildingsAPI } from '@/api/client'
 import { PageLoader, EmptyState, Pagination, ConfirmDialog } from '@/components/ui'
 import { ReadingModal } from '@/components/meters/ReadingModal'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -164,6 +164,49 @@ function SearchProjectBar({
 }
 
 // ── Photo thumbnail in table ──────────────────────────────────────────────────
+function MissingTable({ data, loading, page, onPage }: {
+  data: any; loading: boolean; page: number; onPage: (p: number) => void
+}) {
+  if (loading) return <PageLoader />
+  const rows: any[] = data?.results ?? []
+  return (
+    <>
+      <p className="text-sm text-surface-500 mb-3">
+        <strong>{data?.count ?? 0}</strong> active meter(s) with no reading in this month
+      </p>
+      <div className="table-wrapper overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Meter No.</th><th>Unit / Allottee</th><th>Building</th>
+              <th>Last Reading Date</th><th className="text-right">Last Reading</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td colSpan={5}>
+                <EmptyState icon={BookOpen} title="Nothing missing" description="Every meter here has a reading" />
+              </td></tr>
+            ) : rows.map(m => (
+              <tr key={m.id}>
+                <td className="font-mono text-xs font-semibold">{m.meter_no}</td>
+                <td>
+                  <div className="font-medium text-surface-800">{m.unit_no}</div>
+                  <div className="text-xs text-surface-400">{m.allottee_name || '—'}</div>
+                </td>
+                <td className="text-surface-500 text-sm">{m.building_name}</td>
+                <td className="text-sm">{m.last_date ? formatDate(m.last_date) : 'Never'}</td>
+                <td className="font-mono text-right">{m.last_value ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pagination page={page} count={data?.count || 0} onChange={onPage} />
+    </>
+  )
+}
+
 function PhotoThumb({ url }: { url: string | null }) {
   const [show, setShow] = useState(false)
   if (!url) return <span className="text-surface-300 text-xs">—</span>
@@ -215,6 +258,11 @@ export default function MetersPage() {
   const [editingReading, setEditingReading] = useState<any | null>(null)
   const [search, setSearch] = useState('')
   const [projectFilter, setProjectFilter] = useState('')
+  const [buildingFilter, setBuildingFilter] = useState('')
+  // '' | zero | lt | gt | between | multiple | missing
+  const [check, setCheck] = useState('')
+  const [valueA, setValueA] = useState('')
+  const [valueB, setValueB] = useState('')
 
   const now = new Date()
   const [dateFilter, setDateFilter] = useState<DateFilter>({
@@ -231,6 +279,18 @@ export default function MetersPage() {
     const p: Record<string, string | number> = { page }
     if (search) p.search = search
     if (projectFilter) p.project = projectFilter
+    if (buildingFilter) p.building = buildingFilter
+    if (check === 'zero') p.usage_eq = 0
+    if (check === 'lt' && valueA !== '') p.usage_lt = valueA
+    if (check === 'gt' && valueA !== '') p.usage_gt = valueA
+    if (check === 'between') {
+      if (valueA !== '') p.usage_gte = valueA
+      if (valueB !== '') p.usage_lte = valueB
+    }
+    if (check === 'multiple') {
+      p.multiple = 'true'
+      p.ordering = 'meter__meter_no,-reading_date'   // keeps duplicates together
+    }
     switch (dateFilter.mode) {
       case 'month':
         p.month = dateFilter.month
@@ -251,8 +311,23 @@ export default function MetersPage() {
   }
 
   const { data: readingsData, isLoading: loadingReadings } = useQuery({
-    queryKey: ['meter-readings', dateFilter, page, search, projectFilter],
+    queryKey: ['meter-readings', dateFilter, page, search, projectFilter, buildingFilter, check, valueA, valueB],
+    enabled: check !== 'missing',
     queryFn: () => metersAPI.readings(readingParams()).then(r => r.data),
+  })
+
+  // Key starts with 'meter-readings' so recording a reading refreshes it too.
+  const { data: missingData, isLoading: loadingMissing } = useQuery({
+    queryKey: ['meter-readings', 'missing', dateFilter.month, dateFilter.year, page, search, projectFilter, buildingFilter],
+    queryFn: () => api.get('/meters/readings/missing/', {
+      params: {
+        month: dateFilter.month, year: dateFilter.year, page,
+        search: search || undefined,
+        project: projectFilter || undefined,
+        building: buildingFilter || undefined,
+      },
+    }).then(r => r.data),
+    enabled: check === 'missing',
   })
 
   // Record Reading needs a meter list to pick from — fetched here since
@@ -327,12 +402,70 @@ export default function MetersPage() {
         search={search}
         onSearchChange={v => { setSearch(v); setPage(1) }}
         projectId={projectFilter}
-        onProjectChange={v => { setProjectFilter(v); setPage(1) }}
+        onProjectChange={v => { setProjectFilter(v); setBuildingFilter(''); setPage(1) }}
         projects={projects}
       />
 
-      <DateFilterBar value={dateFilter} onChange={f => { setDateFilter(f); setPage(1) }} />
-      {loadingReadings ? <PageLoader /> : (
+      <DateFilterBar
+        value={dateFilter}
+        onChange={f => {
+          setDateFilter(f)
+          setPage(1)
+          if (f.mode !== 'month' && check === 'missing') setCheck('')
+        }}
+      />
+
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 mb-4">
+        <select
+          className="input sm:max-w-[220px]"
+          value={buildingFilter}
+          onChange={e => { setBuildingFilter(e.target.value); setPage(1) }}
+          aria-label="Filter by building"
+        >
+          <option value="">All Buildings</option>
+          {(buildings ?? [])
+            .filter((b: any) => !projectFilter || String(b.project_id) === projectFilter)
+            .map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        <select
+          className="input sm:max-w-[260px]"
+          value={check}
+          onChange={e => {
+            setCheck(e.target.value)
+            setPage(1)
+            if (e.target.value === 'missing') setDateFilter({ ...dateFilter, mode: 'month' })
+          }}
+          aria-label="Verification check"
+        >
+          <option value="">All readings</option>
+          <option value="zero">Usage is zero</option>
+          <option value="lt">Usage less than…</option>
+          <option value="gt">Usage greater than…</option>
+          <option value="between">Usage between…</option>
+          <option value="multiple">Multiple readings in a month</option>
+          <option value="missing">Missing reading for the month</option>
+        </select>
+        {['lt', 'gt', 'between'].includes(check) && (
+          <input
+            type="number" step="0.001" className="input sm:max-w-[130px]"
+            placeholder={check === 'between' ? 'From (m³)' : 'm³'}
+            value={valueA}
+            onChange={e => { setValueA(e.target.value); setPage(1) }}
+          />
+        )}
+        {check === 'between' && (
+          <input
+            type="number" step="0.001" className="input sm:max-w-[130px]"
+            placeholder="To (m³)"
+            value={valueB}
+            onChange={e => { setValueB(e.target.value); setPage(1) }}
+          />
+        )}
+      </div>
+
+      {check === 'missing' ? (
+        <MissingTable data={missingData} loading={loadingMissing} page={page} onPage={setPage} />
+      ) : loadingReadings ? <PageLoader /> : (
         <>
           {/* Horizontal scroll on narrow viewports — table keeps its columns
               instead of squashing them unreadably; user swipes to see more. */}
@@ -365,7 +498,12 @@ export default function MetersPage() {
                 ) : readings.map((r: any) => (
                   <tr key={r.id}>
                     <td><PhotoThumb url={r.reading_photo_url} /></td>
-                    <td className="text-surface-600 text-sm font-medium">{formatDate(r.reading_date)}</td>
+                    <td className="text-surface-600 text-sm font-medium">
+                      {formatDate(r.reading_date)}
+                      {r.month_count > 1 && (
+                        <span className="badge-yellow ml-2 text-[10px]">{r.month_count}× this month</span>
+                      )}
+                    </td>
                     <td><span className="font-mono text-xs font-semibold">{r.meter_no}</span></td>
                     <td>
                       <div className="font-medium text-surface-800">{r.unit_no}</div>

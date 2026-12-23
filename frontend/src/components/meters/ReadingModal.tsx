@@ -36,8 +36,7 @@ export function PhotoCapture({ value, onChange, error, existingUrl, required = t
   // reading (existingUrl changes) without a full remount.
   useEffect(() => {
     if (!value) setPreview(existingUrl ?? null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existingUrl])
+  }, [value, existingUrl])
 
   const handleFile = async (file: File | null) => {
     if (!file) { setPreview(existingUrl ?? null); onChange(null); return }
@@ -94,14 +93,18 @@ export function PhotoCapture({ value, onChange, error, existingUrl, required = t
             >
               <ZoomIn className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              title={value ? 'Remove new photo' : 'Remove photo'}
-              onClick={() => handleFile(null)}
-              className="w-8 h-8 rounded-lg bg-black/50 text-white flex items-center justify-center hover:bg-red-500/80 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {/* A stored photo can't be removed, only replaced, so the X
+                is shown for a newly picked photo alone. */}
+            {value && (
+              <button
+                type="button"
+                title="Remove new photo"
+                onClick={() => handleFile(null)}
+                className="w-8 h-8 rounded-lg bg-black/50 text-white flex items-center justify-center hover:bg-red-500/80 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
           {value ? (
             <div className="absolute bottom-2 left-2 bg-black/50 text-white text-xs px-2 py-1 rounded-lg">
@@ -112,6 +115,16 @@ export function PhotoCapture({ value, onChange, error, existingUrl, required = t
               Current photo on file
             </div>
           ) : null}
+          <div className="absolute bottom-2 right-2 flex gap-1">
+            <button type="button" className="btn-secondary btn-sm" disabled={compressing}
+              onClick={() => cameraRef.current?.click()}>
+              <Camera className="w-3.5 h-3.5" /> Camera
+            </button>
+            <button type="button" className="btn-secondary btn-sm" disabled={compressing}
+              onClick={() => fileRef.current?.click()}>
+              <Upload className="w-3.5 h-3.5" /> Change
+            </button>
+          </div>
         </div>
       ) : (
         <div
@@ -143,28 +156,30 @@ export function PhotoCapture({ value, onChange, error, existingUrl, required = t
               <Upload className="w-3.5 h-3.5" /> Upload
             </button>
           </div>
-          <input
-            ref={cameraRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            aria-label="Capture meter photo using camera"
-            onChange={e => handleFile(e.target.files?.[0] ?? null)}
-          />
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            aria-label="Upload meter photo"
-            onChange={e => handleFile(e.target.files?.[0] ?? null)}
-          />
           {error && required && (
             <p className="text-xs text-danger-500 mt-3">A meter photo is required before saving.</p>
           )}
         </div>
       )}
+
+      {/* Always mounted so a photo can be replaced while one is showing. */}
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        aria-label="Capture meter photo using camera"
+        onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        aria-label="Upload meter photo"
+        onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }}
+      />
 
       {/* Lightbox */}
       {lightbox && preview && (
