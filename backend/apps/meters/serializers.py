@@ -55,6 +55,8 @@ class MeterReadingSerializer(serializers.ModelSerializer):
     allottee_name      = serializers.CharField(source='meter.unit.allottee.name',  read_only=True, default='')
     recorded_by_name   = serializers.CharField(source='recorded_by.name',          read_only=True, default='')
     reading_photo_url  = serializers.SerializerMethodField()
+    # Only annotated on the list endpoint; None elsewhere.
+    month_count        = serializers.IntegerField(read_only=True, default=None)
 
     class Meta:
         model  = MeterReading
@@ -62,7 +64,7 @@ class MeterReadingSerializer(serializers.ModelSerializer):
             'id', 'meter', 'meter_no', 'unit_no', 'building_name', 'project_name',
             'allottee_name', 'previous_reading', 'current_reading', 'usage',
             'reading_date', 'reading_photo', 'reading_photo_url',
-            'notes', 'recorded_by', 'recorded_by_name', 'created_at',
+            'notes', 'recorded_by', 'recorded_by_name', 'created_at', 'month_count',
         ]
         read_only_fields = ['recorded_by', 'created_at']
 

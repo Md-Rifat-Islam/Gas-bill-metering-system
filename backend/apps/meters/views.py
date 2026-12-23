@@ -9,6 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import Meter, MeterReading
+from .verification import with_checks
 from .serializers import MeterSerializer, MeterReadingSerializer, MeterCardSerializer
 from core.permissions import MeterPermission, QuickReadingPermission
 from apps.billing.models import Bill
@@ -40,6 +41,16 @@ class MeterReadingFilter(df.FilterSet):
     meter      = df.NumberFilter(field_name='meter__id')
     building   = df.NumberFilter(field_name='meter__unit__building__id')
     project    = df.NumberFilter(field_name='meter__unit__building__project__id')
+    # Verification checks (annotations come from with_checks)
+    usage_eq   = df.NumberFilter(field_name='usage_value', lookup_expr='exact')
+    usage_lt   = df.NumberFilter(field_name='usage_value', lookup_expr='lt')
+    usage_gt   = df.NumberFilter(field_name='usage_value', lookup_expr='gt')
+    usage_gte  = df.NumberFilter(field_name='usage_value', lookup_expr='gte')
+    usage_lte  = df.NumberFilter(field_name='usage_value', lookup_expr='lte')
+    multiple   = df.BooleanFilter(method='filter_multiple')
+
+    def filter_multiple(self, queryset, name, value):
+        return queryset.filter(month_count__gt=1) if value else queryset
 
     class Meta:
         model   = MeterReading
@@ -63,8 +74,11 @@ class MeterReadingListCreateView(generics.ListCreateAPIView):
         'meter__meter_no', 'meter__unit__unit_no',
         'meter__unit__allottee__name', 'meter__unit__building__name',
     ]
-    ordering_fields    = ['reading_date', 'created_at']
+    ordering_fields    = ['reading_date', 'created_at', 'meter__meter_no']
     ordering           = ['-reading_date']
+
+    def get_queryset(self):
+        return with_checks(super().get_queryset())
 
     def perform_create(self, serializer):
         reading = serializer.save()
