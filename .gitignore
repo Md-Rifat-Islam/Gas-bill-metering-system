@@ -14,6 +14,10 @@ backend/staticfiles/
 backend/logs/
 backend/*.log
 
+# Database/media backups and restore leftovers (contain real customer data)
+backend/backups/
+backend/media_*/
+
 # Python virtual environment
 backend/venv/
 backend/.venv/

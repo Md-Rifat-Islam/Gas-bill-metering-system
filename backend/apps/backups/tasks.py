@@ -8,6 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import Backup
+from .restore import is_active, perform_restore
 
 BACKUPS_DIR = settings.BASE_DIR / 'backups'
 
@@ -16,18 +17,12 @@ BACKUPS_DIR = settings.BASE_DIR / 'backups'
 def run_backup(backup_id):
     """
     Produces one downloadable .zip containing:
-      - db.sql   (raw `pg_dump` output — plain SQL, not the custom/
-                  compressed format, so it can be restored anywhere with
-                  a plain `psql -d dbname -f db.sql`, no matching pg_dump/
-                  pg_restore server version required)
-      - media/   (everything under MEDIA_ROOT — meter reading photos,
-                  payment proofs — copied as-is)
+      - db.sql   (plain `pg_dump` output of the WHOLE database, so new
+                  tables and columns are included automatically)
+      - media/   (everything under MEDIA_ROOT)
 
-    Runs as a Celery task, not inline in the request/view, because
-    pg_dump on a production-sized database plus zipping the media folder
-    can easily take far longer than an HTTP request should ever block
-    for. The calling view creates the Backup row as 'pending' BEFORE
-    queuing this task, so the frontend has an id to poll immediately.
+    Runs as a Celery task because it can take far longer than an HTTP
+    request should. The view creates the Backup row as 'pending' first.
     """
     backup = Backup.objects.get(id=backup_id)
     backup.status = 'running'
@@ -35,7 +30,7 @@ def run_backup(backup_id):
 
     BACKUPS_DIR.mkdir(exist_ok=True)
     timestamp = timezone.now().strftime('%Y%m%d_%H%M%S')
-    zip_path = BACKUPS_DIR / f'backup_{timestamp}.zip'
+    zip_path = BACKUPS_DIR / f'backup_{timestamp}_{backup.id}.zip'
 
     try:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -88,8 +83,6 @@ def run_backup(backup_id):
         backup.error_message = str(e)
         backup.completed_at = timezone.now()
         backup.save(update_fields=['status', 'error_message', 'completed_at'])
-        # Don't leave a half-written zip around if pg_dump succeeded but
-        # the zip step crashed partway through.
         if zip_path.exists():
             zip_path.unlink()
         raise
@@ -97,11 +90,13 @@ def run_backup(backup_id):
 
 @shared_task
 def run_scheduled_backup():
-    """
-    Entry point registered in CELERY_BEAT_SCHEDULE. Creates the Backup row
-    itself (there's no request/user for a scheduled run to attach), then
-    hands off to run_backup — the exact same logic a manual trigger uses,
-    so there's only one backup implementation to maintain.
-    """
+    """Nightly entry point (CELERY_BEAT_SCHEDULE)."""
+    if is_active():
+        return
     backup = Backup.objects.create(trigger='scheduled')
     run_backup(backup.id)
+
+
+@shared_task
+def run_restore(backup_id, include_media, user_email):
+    perform_restore(backup_id, include_media, user_email)
